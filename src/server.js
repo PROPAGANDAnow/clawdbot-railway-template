@@ -1459,6 +1459,23 @@ const server = app.listen(PORT, "0.0.0.0", async () => {
   }
 });
 
+// Gateway watchdog — independent of OpenClaw agent. Auto-restarts gateway if down.
+// Runs every 60s via setInterval so it survives gateway crashes entirely.
+const WATCHDOG_INTERVAL_MS = 60_000;
+let watchdogCount = 0;
+setInterval(async () => {
+  watchdogCount++;
+  try {
+    const reachable = await probeGateway();
+    if (reachable) return;
+    console.warn(`[watchdog] gateway unreachable (check #${watchdogCount}), restarting...`);
+    await restartGateway();
+    console.log(`[watchdog] restart complete`);
+  } catch (err) {
+    console.error(`[watchdog] error: ${String(err)}`);
+  }
+}, WATCHDOG_INTERVAL_MS);
+
 server.on("upgrade", async (req, socket, head) => {
   // Note: browsers cannot attach arbitrary HTTP headers (including Authorization: Basic)
   // in WebSocket handshakes. Do not enforce dashboard Basic auth at the upgrade layer.
